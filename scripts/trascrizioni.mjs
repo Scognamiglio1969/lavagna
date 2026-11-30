@@ -28,7 +28,11 @@ const env = Object.fromEntries(readFileSync(new URL("../.env", import.meta.url),
 const argomenti = process.argv.slice(2);
 const LOCALE = argomenti.includes("--locale");
 const SITO = LOCALE ? "http://localhost:8797" : "https://lavagna.lavagna-video.workers.dev";
-const RICHIESTE = argomenti.includes("--richieste");
+// Di regola si trascrive SOLO quello che qualcuno ha chiesto: la caccia a
+// tappeto sfogliava tutti i video per visite e da sola ha finito il tetto
+// gratuito di letture D1 dell'account (30 nov 2026, 3,4 milioni di righe).
+// Con --tutti torna la caccia, ma è un giro da fare a mano e di rado.
+const RICHIESTE = !argomenti.includes("--tutti");
 const SOLO = argomenti.includes("--video") ? argomenti[argomenti.indexOf("--video") + 1] : "";
 const QUANTI = Number(argomenti.find((a) => /^\d+$/.test(a))) || 300;
 const CHIAVE = env.SCRIPT_KEY;

@@ -149,9 +149,23 @@ const testoDi = (v) => pulito(`${v.titolo}. ${v.nome_canale}. ${Array.from(v.des
 async function vettori(env) {
   if (!env.AI || !env.VETTORI) return null;
   if (!(await possoScrivere(env))) return { fermo: "limite di scritture del giorno raggiunto" };
-  const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM video WHERE vettore = 1").first();
+  // Quanti vettori ci sono già: il numero si legge da `stato`, non si conta.
+  // Contarlo davvero vuol dire scorrere oltre 4.500 righe, e questo giro passa
+  // ogni 5 minuti: più di un milione di righe lette al giorno per un numero che
+  // cambia al massimo di 30 per volta. Il 30 novembre 2026 quel conteggio, con
+  // le trascrizioni a tappeto, ha esaurito il tetto gratuito di letture D1 —
+  // che è dell'ACCOUNT, e si è portato dietro anche il cruscotto delle visite.
+  // Un conteggio vero resta, ma una volta al giorno, per rimettere in riga il
+  // numero se si fosse scostato.
+  const giorno = new Date().toISOString().slice(0, 10);
+  let n = await leggiStato(env, "vettori", null);
+  if (n == null || !Number.isFinite(Number(n)) || (await leggiStato(env, "vettori_contati", "")) !== giorno) {
+    n = (await env.DB.prepare("SELECT COUNT(*) AS n FROM video WHERE vettore = 1").first()).n;
+    await scriviStato(env, "vettori", n);
+    await scriviStato(env, "vettori_contati", giorno);
+  }
+  n = Number(n);
   const posto = Math.min(VETTORI_PER_GIRO, MAX_VETTORI - n);
-  await scriviStato(env, "vettori", n);
   if (posto <= 0) return { fatti: 0, totale: n, pieno: true };
   const { results } = await env.DB.prepare("SELECT id, titolo, descrizione, nome_canale, cat, lingua, fonte FROM video WHERE vettore = 0 ORDER BY data DESC LIMIT ?").bind(posto).all();
   if (!results.length) return { fatti: 0, totale: n };
