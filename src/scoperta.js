@@ -241,6 +241,52 @@ If the video does not talk about it, set "nelVideo" to false, say so in one sent
   return { risposta: String(d.risposta || "").trim(), nelVideo: d.nelVideo !== false, sec: (Array.isArray(d.sec) ? d.sec : []).map((x) => Math.max(0, Math.round(Number(x) || 0))).filter((x, i, a) => a.indexOf(x) === i).slice(0, 3) };
 }
 
+// ——— Audio del ripasso: un copione parlato dal video, letto dalla voce di Gemini (con la chiave di chi lo chiede) ———
+// Il modello di voce si cerca fra quelli che la chiave può usare: Google cambia spesso i nomi.
+async function modelloVoce(chiave) {
+  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=300", { headers: { "x-goog-api-key": chiave } }).catch(() => null);
+  const d = await r?.json().catch(() => ({})) || {};
+  const nomi = (d.models || []).filter((m) => /tts/i.test(m.name) && (m.supportedGenerationMethods || []).includes("generateContent")).map((m) => m.name.replace(/^models\//, ""));
+  // prima i «flash» (veloci e gratuiti), poi i più nuovi
+  nomi.sort((a, b) => (/pro/.test(a) - /pro/.test(b)) || b.localeCompare(a, "en", { numeric: true }));
+  return nomi.length ? nomi : ["gemini-flash-tts-latest", "gemini-2.5-flash-preview-tts"];
+}
+export async function audioRipasso(env, id, ui, chiave) {
+  const t = await leggiTrascrizione(env, id).catch(() => null);
+  if (!t?.righe?.length) return { errore: "trascrizione" };
+  const lingua = LINGUE[ui] || "English";
+  const sistema = `Answer ONLY in ${lingua}, with a JSON object and nothing else. Write a SPOKEN study recap of this educational video, to be read aloud to a student who will listen with headphones:
+{"testo": "250-380 words: one sentence saying what the video is about; the 3-4 main ideas explained simply, in order; then three short questions, each followed right away by its answer; one closing sentence"}
+Natural spoken sentences, no lists, no symbols, no headings, no emojis. Only what the video says. Write it in ${lingua}.`;
+  const d = await ai(env, sistema, `Transcript:\n${campione(t.righe)}`, 1400, chiave);
+  const testo = String(d.testo || "").replace(/[*#_`]/g, "").trim();
+  if (testo.length < 80) throw new ErroreGemini("ai", "copione vuoto");
+  let ultimo = new ErroreGemini("ai", "nessuna voce disponibile");
+  for (const modello of (await modelloVoce(chiave)).slice(0, 4)) {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${modello}:generateContent`, {
+      method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": chiave },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: `Read this aloud in a calm, clear and warm voice, like a good teacher, at a relaxed pace:\n\n${testo}` }] }],
+        generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } } } },
+      }),
+      signal: AbortSignal.timeout(150000),
+    }).catch((e) => { ultimo = new ErroreGemini("ai", `${modello}: ${String(e).slice(0, 120)}`); return null; });
+    if (!r) continue;
+    const x = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const m = String(x.error?.message || "").slice(0, 300);
+      console.log(`Gemini voce ${modello}: ${r.status} ${m}`);
+      if (/API key|API_KEY|PERMISSION_DENIED/i.test(m) || r.status === 401) throw new ErroreGemini("nonValida", m);
+      ultimo = new ErroreGemini(r.status === 429 ? "quota" : "ai", m);
+      continue;
+    }
+    const parte = (x.candidates?.[0]?.content?.parts || []).find((p) => p.inlineData?.data);
+    if (parte) return { testo, audio: parte.inlineData.data, mime: parte.inlineData.mimeType || "audio/L16;rate=24000" };
+    ultimo = new ErroreGemini("ai", `${modello}: nessun audio`);
+  }
+  throw ultimo;
+}
+
 // ——— 8 · Il contrario ———
 export async function contrario(env, id, ui, chiave) {
   const v = await infoVideo(env, id).catch(() => null);

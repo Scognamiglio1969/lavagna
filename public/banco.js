@@ -20,6 +20,10 @@ const P = {
     rispostaGoogle: "Google answered:", lento: "Gemini is slow right now. I keep going: you can close this, the answer will be ready next time you open it.",
     esporta: "Export", esportaSotto: "Choose what to put in the document. What is not ready yet gets made now (it can take half a minute).", preparo: "Preparing…",
     esportato: "Done: the file is in your downloads.", erroreEsporta: "The export did not work: try again.", pdfTipo: "Study sheet", creatoIl: "Created on",
+    audio: "Study audio", soloaudio: "Audio only", scarica: "Download",
+    audioSotto: "A spoken recap of this video, read by Gemini's voice: the main ideas and a few questions with their answers. Download it and listen offline.",
+    scaricaAudio: "Download the audio (.wav)", copione: "Read the script", soloSotto: "The video is hidden: you only hear it. The chapters (§) help you jump around.", tornaVideo: "Show the video",
+    indietro10: "Back 10 seconds", avanti10: "Forward 10 seconds", archivioSotto: "This video is on Internet Archive: you can download it. Check its licence first.", licenza: "Licence", nessunFile: "No downloadable file found.", paginaArchivio: "Its page on Internet Archive",
     chiedi: "Ask the video", capitoli: "Chapters", carte: "Flashcards", chieste: "Your questions to the video",
     chiediPh: "Ask anything about this video…", chiediB: "Ask", chiediNota: "Gemini answers only with what the video says, and tells you the minute. If the video does not talk about it, it says so.",
     nonNelVideo: "Not in this video", pensoRisposta: "Looking for the answer in the video…", errDomanda: "Write a slightly longer question.",
@@ -51,6 +55,10 @@ const P = {
     rispostaGoogle: "Risposta di Google:", lento: "Gemini in questo momento è lento. Vado avanti: puoi anche chiudere, la risposta sarà pronta la prossima volta che lo apri.",
     esporta: "Esporta", esportaSotto: "Scegli cosa mettere nel documento. Quello che non è ancora pronto si prepara adesso (può volerci mezzo minuto).", preparo: "Preparo…",
     esportato: "Fatto: il file è nei tuoi download.", erroreEsporta: "L'export non è riuscito: riprova.", pdfTipo: "Scheda di studio", creatoIl: "Creata il",
+    audio: "Audio del ripasso", soloaudio: "Solo audio", scarica: "Scarica",
+    audioSotto: "Un ripasso parlato di questo video, letto dalla voce di Gemini: le idee principali e qualche domanda con la sua risposta. Scaricalo e ascoltalo anche senza rete.",
+    scaricaAudio: "Scarica l'audio (.wav)", copione: "Leggi il copione", soloSotto: "Il video è nascosto: lo senti soltanto. I Capitoli (§) aiutano a saltare da una parte all'altra.", tornaVideo: "Mostra il video",
+    indietro10: "Indietro di 10 secondi", avanti10: "Avanti di 10 secondi", archivioSotto: "Questo video è su Internet Archive: si può scaricare. Controlla prima la licenza.", licenza: "Licenza", nessunFile: "Nessun file da scaricare.", paginaArchivio: "La sua pagina su Internet Archive",
     chiedi: "Chiedi al video", capitoli: "Capitoli", carte: "Flashcard", chieste: "Le tue domande al video",
     chiediPh: "Chiedi qualcosa su questo video…", chiediB: "Chiedi", chiediNota: "Gemini risponde solo con quello che dice il video, e ti dice il minuto. Se il video non ne parla, te lo dice.",
     nonNelVideo: "Non è nel video", pensoRisposta: "Cerco la risposta nel video…", errDomanda: "Scrivi una domanda un po' più lunga.",
@@ -101,12 +109,13 @@ export function tappe(lista, quanti = 12) {
 // ——— la riga e i pannelli ———
 export function banco(dove, v, A) {
   const p = (k, ...a) => { const x = P[A.ui()]?.[k] ?? P.en[k]; return typeof x === "function" ? x(...a) : x; };
-  const yt = /^[\w-]{11}$/.test(v.id);
+  const yt = /^[\w-]{11}$/.test(v.id), ia = v.fonte === "ia" || String(v.id).startsWith("ia:");
   const ICONE = [
     yt && ["tr", "☰"], yt && ["ap", "✎"], yt && ["chiedi", "¿"], yt && ["semplice", "✧"], yt && ["tre", "③"], yt && ["mappa", "✺"], yt && ["capitoli", "§"], yt && ["domande", "?"], yt && ["carte", "▭"], yt && ["tempo", "⟿"],
+    yt && ["audio", "♫"], yt && ["soloaudio", "♪"], ia && ["scarica", "⇩"],
     yt && ["simili", "⇄"], yt && ["dibattiti", "attualita", "filosofia"].includes(v.cat) && ["contrario", "⚖"], yt && ["esporta", "⤓"], ["studio", "◐"],
   ].filter(Boolean);
-  const AI = ["semplice", "tre", "mappa", "domande", "tempo", "contrario", "capitoli", "carte", "chiedi"];
+  const AI = ["semplice", "tre", "mappa", "domande", "tempo", "contrario", "capitoli", "carte", "chiedi", "audio"];
   let aperto = null, chiudiPannello = () => {};
   dove.innerHTML = `<section class="banco" aria-label="SCHOOL · ${p("banco")}">
     <h2 class="banco-t"><b>SCHOOL</b> · ${p("banco")}</h2>
@@ -115,7 +124,7 @@ export function banco(dove, v, A) {
   const pannello = dove.querySelector("#bancoP");
   const inStudio = () => document.body.classList.contains("modo-studio");
   const segna = () => dove.querySelectorAll(".bi").forEach((b) => {
-    const on = b.dataset.k === aperto || (b.dataset.k === "studio" && inStudio());
+    const on = b.dataset.k === aperto || (b.dataset.k === "studio" && inStudio()) || (b.dataset.k === "soloaudio" && !!soloAudio.attivo);
     b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on));
   });
   const apri = async (k, forza = false) => {
@@ -126,7 +135,7 @@ export function banco(dove, v, A) {
     // se Gemini è lento lo si dice, invece di far girare la rotellina all'infinito
     if (AI.includes(k)) setTimeout(() => { const w = pannello.querySelector(".bp-attesa"); if (aperto === k && w && !w.dataset.lento) { w.dataset.lento = "1"; w.insertAdjacentHTML("afterend", `<p class="bp-nota">${p("lento")}</p>`); } }, 45000);
     if (k === "tr" || k === "ap") { A.memo.set("schedaStudio", k); const x = A.pannelloVideo(pannello, { id: v.id, titolo: v.titolo, nomeCanale: v.nomeCanale, durata: v.durata }, A.lettore); x.video?.(v); chiudiPannello = () => x.chiudi(); return; }
-    return ({ semplice, tre, mappa, domande, tempo: lineaTempo, simili, contrario, esporta, capitoli, carte, chiedi: chiediVideo })[k]?.();
+    return ({ semplice, tre, mappa, domande, tempo: lineaTempo, simili, contrario, esporta, capitoli, carte, chiedi: chiediVideo, audio: audioRipasso, scarica: scaricaArchivio })[k]?.();
   };
   // la porta di SCHOOL: prima la propria Lavagna (passkey), poi la propria chiave Gemini per gli strumenti con l'AI
   const CON_AI = [...AI, "esporta"];
@@ -192,6 +201,7 @@ export function banco(dove, v, A) {
   dove.querySelector(".banco-riga").onclick = (e) => {
     const b = e.target.closest(".bi"); if (!b) return;
     if (b.dataset.k === "studio") return studio(!inStudio());
+    if (b.dataset.k === "soloaudio") return soloAudioCambia();
     if (aperto === b.dataset.k) return apri(b.dataset.k);
     if (porta(b.dataset.k)) apri(b.dataset.k);
   };
@@ -369,6 +379,72 @@ export function banco(dove, v, A) {
     };
   }
 
+  // ♫ audio del ripasso: il copione letto da Gemini, da ascoltare e scaricare (.wav)
+  const audioRipasso = () => daAI("audio", (d) => {
+    const wav = wavDa(d.audio, d.mime);
+    const url = URL.createObjectURL(wav);
+    chiudiPannello = () => URL.revokeObjectURL(url);
+    const nome = `ripasso-${(v.titolo || v.id).normalize("NFD").replace(/[^\w]+/g, "-").slice(0, 40).toLowerCase()}.wav`;
+    pannello.innerHTML = `<p>${p("audioSotto")}</p><audio class="bp-audio" controls preload="metadata" src="${url}"></audio>
+      <p><a class="bott on" href="${url}" download="${nome}">⤓ ${p("scaricaAudio")}</a></p>
+      <details class="bp-copione"><summary>${p("copione")}</summary><p>${esc(d.testo)}</p></details>${nota()}`;
+  });
+  // da PCM grezzo (audio/L16;rate=24000) a un file WAV che ogni lettore apre
+  function wavDa(b64, mime = "") {
+    const dati = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    if (/wav|mpeg|mp3|ogg/i.test(mime)) return new Blob([dati], { type: mime });
+    const rate = Number((mime.match(/rate=(\d+)/) || [])[1]) || 24000, canali = 1, bit = 16;
+    const h = new DataView(new ArrayBuffer(44));
+    const scrivi = (o, t) => [...t].forEach((c, i) => h.setUint8(o + i, c.charCodeAt(0)));
+    scrivi(0, "RIFF"); h.setUint32(4, 36 + dati.length, true); scrivi(8, "WAVE"); scrivi(12, "fmt "); h.setUint32(16, 16, true); h.setUint16(20, 1, true);
+    h.setUint16(22, canali, true); h.setUint32(24, rate, true); h.setUint32(28, rate * canali * bit / 8, true); h.setUint16(32, canali * bit / 8, true); h.setUint16(34, bit, true);
+    scrivi(36, "data"); h.setUint32(40, dati.length, true);
+    return new Blob([h.buffer, dati], { type: "audio/wav" });
+  }
+
+  // ♪ solo audio: il video si copre, restano voce e comandi grandi (il lettore continua a suonare sotto)
+  const soloAudio = { attivo: null, giro: null };
+  function soloAudioCambia() {
+    const sc = A.schermo();
+    if (soloAudio.attivo) { clearInterval(soloAudio.giro); soloAudio.attivo.remove(); soloAudio.attivo = null; segna(); return; }
+    if (!sc) return;
+    sc.insertAdjacentHTML("beforeend", `<div class="solo-audio"><div class="sa-dentro"><p class="sa-titolo">♪ ${esc(v.titolo || "")}</p>
+      <div class="sa-comandi"><button data-s="-10" aria-label="${p("indietro10")}">⟲ 10</button><button class="sa-play" data-s="play" aria-label="▶/❚❚">▶</button><button data-s="10" aria-label="${p("avanti10")}">10 ⟳</button></div>
+      <div class="sa-barra"><span class="sa-ora">0:00</span><input type="range" min="0" max="1000" value="0" aria-label="posizione"><span class="sa-dur">0:00</span></div>
+      <p class="sa-nota">${p("soloSotto")}</p><button class="link sa-torna">${p("tornaVideo")}</button></div></div>`);
+    const box = soloAudio.attivo = sc.querySelector(".solo-audio");
+    const L = () => A.lettore();
+    box.querySelector(".sa-comandi").onclick = (e) => {
+      const s2 = e.target.closest("[data-s]")?.dataset.s; if (!s2 || !L()) return;
+      if (s2 === "play") { L().inCorso?.() ? L().pause() : L().play(); return; }
+      L().vai(Math.max(0, (L().tempo?.() || 0) + Number(s2)));
+    };
+    const barra = box.querySelector("input");
+    barra.oninput = () => { const d = L()?.durata?.() || 0; if (d) L().vai((barra.value / 1000) * d); };
+    box.querySelector(".sa-torna").onclick = soloAudioCambia;
+    soloAudio.giro = setInterval(() => {
+      const l = L(); if (!l || !box.isConnected) return;
+      const t0 = l.tempo?.() || 0, d = l.durata?.() || 0;
+      box.querySelector(".sa-ora").textContent = tempo(t0); box.querySelector(".sa-dur").textContent = tempo(d);
+      if (d && document.activeElement !== barra) barra.value = Math.round((t0 / d) * 1000);
+      box.querySelector(".sa-play").textContent = l.inCorso?.() ? "❚❚" : "▶";
+    }, 400);
+    segna();
+  }
+
+  // ⇩ scarica: solo per i video di Internet Archive (pubblico dominio o licenze libere), con la licenza in vista
+  async function scaricaArchivio() {
+    const ident = String(v.id).replace(/^ia:/, "");
+    const d = await fetch(`https://archive.org/metadata/${encodeURIComponent(ident)}`).then((r) => r.json()).catch(() => null);
+    if (aperto !== "scarica") return;
+    const buoni = (d?.files || []).filter((f) => /MPEG4|h\.264|Ogg Video|Matroska|WebM|VBR MP3|MP3|Ogg Vorbis|Flac|WAVE/i.test(f.format || "") && !/thumb/i.test(f.name));
+    const audio = (f) => /MP3|Vorbis|Flac|WAVE/i.test(f.format);
+    const mb = (b) => (b ? `${(Number(b) / 1048576).toFixed(Number(b) > 1e8 ? 0 : 1)} MB` : "");
+    const lic = d?.metadata?.licenseurl || d?.metadata?.rights || "";
+    pannello.innerHTML = `<p>${p("archivioSotto")} <a class="link" href="https://archive.org/details/${encodeURIComponent(ident)}" target="_blank" rel="noopener">${p("paginaArchivio")} ↗</a></p>${lic ? `<p class="sotto">${p("licenza")}: ${/^https?:/.test(lic) ? `<a class="link" href="${esc(lic)}" target="_blank" rel="noopener">${esc(lic)}</a>` : esc(lic)}</p>` : ""}
+      ${buoni.length ? `<ul class="bp-file">${buoni.sort((a, b) => audio(a) - audio(b)).map((f) => `<li><a class="bott" href="https://archive.org/download/${encodeURIComponent(ident)}/${f.name.split("/").map(encodeURIComponent).join("/")}" download target="_blank" rel="noopener">${audio(f) ? "♫" : "▶"} ⤓ ${esc(f.name)}</a> <small>${esc(f.format)} · ${mb(f.size)}</small></li>`).join("")}</ul>` : `<p class="sotto">${p("nessunFile")}</p>`}`;
+  }
+
   // ◐ modalità studio: schermo intero, scuro, solo il video e SCHOOL · Desk aperto
   const fuoriDaSchermoIntero = () => { if (!document.fullscreenElement && inStudio()) studio(false); };
   const esci = (e) => { if (e.key === "Escape" && inStudio() && !document.fullscreenElement) studio(false); };
@@ -391,5 +467,5 @@ export function banco(dove, v, A) {
     segna();
   }
 
-  return { chiudi() { chiudiPannello(); if (inStudio()) studio(false); } };
+  return { chiudi() { chiudiPannello(); if (inStudio()) studio(false); if (soloAudio.attivo) soloAudioCambia(); } };
 }
