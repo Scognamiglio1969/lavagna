@@ -1,6 +1,6 @@
 // Lavagna — una pagina, rotte con l'hash: #/, #/c/scienza, #/ch/UC…, #/v/ID, #/cerca/parole, #/salvati, #/tv, #/canali
 // I video vengono da più fonti (campo `fonte`): YouTube (nessun campo), "ia" Internet Archive, "vimeo", "pt" PeerTube.
-import { installa, pannelloVideo, sezioneParlato, vistaScuola, vistaLezione, vistaLezionePubblica, vistaPresenta, trascrizione, chiediTrascrizione, svgMappa, appuntiDi, fotogramma } from "./studio.js";
+import { installa, pannelloVideo, sezioneParlato, vistaScuola, vistaLezione, vistaLezionePubblica, vistaPresenta, trascrizione, chiediTrascrizione, svgMappa, appuntiDi, fotogramma, idDaLink as linkYouTube } from "./studio.js";
 import { banco, livello, tappe as tappeDi, LIVELLI } from "./banco.js";
 const $ = (s) => document.querySelector(s);
 const vista = $("#vista");
@@ -82,7 +82,7 @@ const T = {
     posizione: "Position", prec: "Previous", indietro: "Back 10 seconds", play: "Play/pause", avanti: "Forward 10 seconds", succ: "Next", audio: "Sound", schermoIntero: "Full screen",
     inDiretta: "Live: the controls are inside the frame.", salvatoTv: "★ saved", salvaTv: "☆ watch later", dopo: "Next:",
     tvSpenta: "The TV was turned off by the timer. Good night.", riaccendi: "▶ Turn on again", accendo: "Turning on…", nessunVideo: "No videos for this choice.",
-    cercaPh: "Search videos…", lingueVideo: "Video language", tutte: "All",
+    cercaPh: "Search videos or paste a YouTube link…", lingueVideo: "Video language", tutte: "All",
     piede: "Videos from official channels, hand-picked. No ads on the page, no Shorts, no algorithmic recommendations.",
     sottotitoli: "Subtitles", sottoSpenti: "Off", sottoUi: "Interface language",
     audioNota: "Audio: when a video has several audio tracks, YouTube plays the one in your language. You can change it in the player: ⚙ › Audio track.",
@@ -180,7 +180,7 @@ const T = {
     posizione: "Posizione", prec: "Precedente", indietro: "Indietro 10 secondi", play: "Play/pausa", avanti: "Avanti 10 secondi", succ: "Successivo", audio: "Audio", schermoIntero: "Schermo intero",
     inDiretta: "In diretta: i comandi sono nel riquadro.", salvatoTv: "★ salvato", salvaTv: "☆ da vedere", dopo: "Dopo:",
     tvSpenta: "La TV si è spenta col timer. Buonanotte.", riaccendi: "▶ Riaccendi", accendo: "Accendo…", nessunVideo: "Nessun video per questa scelta.",
-    cercaPh: "Cerca fra i video…", lingueVideo: "Lingua dei video", tutte: "Tutte",
+    cercaPh: "Cerca fra i video o incolla un link YouTube…", lingueVideo: "Lingua dei video", tutte: "Tutte",
     piede: "Video dai canali ufficiali, scelti a mano. Niente pubblicità in pagina, niente Shorts, niente consigli automatici.",
     sottotitoli: "Sottotitoli", sottoSpenti: "Spenti", sottoUi: "Lingua dell'interfaccia",
     audioNota: "Audio: se un video ha più tracce audio, YouTube usa quella nella tua lingua. Puoi cambiarla dal lettore: ⚙ › Traccia audio.",
@@ -1531,6 +1531,9 @@ $("#linguaVideo").onchange = (e) => {
 $("#cerca").onsubmit = (e) => {
   e.preventDefault();
   const q = $("#q").value.trim();
+  // un link di YouTube (anche youtu.be, Shorts, con il minuto): si apre direttamente in Lavagna
+  const yt = /youtu\.?be|youtube\.com/i.test(q) ? linkYouTube(q) : null;
+  if (yt?.id) { $("#q").value = ""; $("#q").blur(); apriVideo(yt.id, yt.da || 0); return; }
   location.hash = q ? `#/cerca/${encodeURIComponent(q)}` : "#/";
   $("#q").blur();
 };
