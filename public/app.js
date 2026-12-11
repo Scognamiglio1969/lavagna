@@ -778,7 +778,7 @@ async function vistaVideo(id) {
   const permesso = chiediEsterno($("#schermo"), yt ? "YouTube" : nomeFonte({ fonte: id.split(":")[0] === "vm" ? "vimeo" : id.split(":")[0] }));
   if (yt) permesso.then(() => !chiuso && lettoreYT($("#schermo"), id, memo.get("tvVol", 80), cb, true).then(pronto)).catch(() => {});
   let v = await trova(id);
-  if (!v && yt) v = await prendi(`/api/video/${encodeURIComponent(id)}`).catch(() => null);
+  if (!v && (yt || /^(ia|vm|pt):/.test(id))) v = await prendi(`/api/video/${encodeURIComponent(id)}`).catch(() => null);
   if (!qui(`v/${id}`)) return;
   if (!v) { if (!yt) $("#schermo").innerHTML = `<p class="vuoto">${t("nonTrovato")}</p>`; return; }
   if (!yt) await permesso;

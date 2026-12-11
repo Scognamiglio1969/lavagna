@@ -165,6 +165,39 @@ async function feed(canale, cat) {
   return leggiFeed(await xmlFeed(canale.id), canale, cat);
 }
 
+// le informazioni di un video non YouTube: prima dall'indice, altrimenti dalla fonte stessa
+async function videoFuori(env, id) {
+  const r = await env.DB?.prepare("SELECT * FROM video WHERE id = ?").bind(id).first().catch(() => null);
+  if (r) return {
+    id: r.id, fonte: r.fonte, titolo: r.titolo, descrizione: r.descrizione, data: r.data, canale: r.canale, nomeCanale: r.nome_canale,
+    lingua: r.lingua, cat: r.cat, durata: r.durata, viste: r.viste, thumb: r.thumb || undefined, link: r.link || undefined, embed: r.embed || undefined,
+  };
+  const testo = (x) => (Array.isArray(x) ? x.join(" ") : x || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  const base = { canale: "", lingua: "", cat: "", viste: 0, fuori: true };
+  if (id.startsWith("ia:")) {
+    const ident = id.slice(3);
+    if (!/^[\w.-]{1,120}$/.test(ident)) return null;
+    const d = await (await fetch(`https://archive.org/metadata/${ident}`, GIORNO)).json();
+    const m = d?.metadata;
+    if (!m || m.mediatype !== "movies") return null;
+    return { ...base, id, fonte: "ia", titolo: testo(m.title) || ident, data: m.date || m.publicdate || "", descrizione: testo(m.description).slice(0, 1200),
+      nomeCanale: testo(m.creator) || "Internet Archive", thumb: `https://archive.org/services/img/${ident}` };
+  }
+  if (id.startsWith("vm:")) {
+    const clip = id.slice(3);
+    if (!/^\d{1,12}$/.test(clip)) return null;
+    const o = await (await fetch(`https://vimeo.com/api/oembed.json?url=${encodeURIComponent(`https://vimeo.com/${clip}`)}`, MEZZORA)).json();
+    return { ...base, id, fonte: "vimeo", embed: `https://player.vimeo.com/video/${clip}`, titolo: o.title || "Vimeo", data: o.upload_date || "",
+      descrizione: testo(o.description).slice(0, 1200), nomeCanale: o.author_name || "Vimeo", durata: o.duration || 0, thumb: o.thumbnail_url || "" };
+  }
+  const [, host, uuid] = id.match(/^pt:([a-z0-9.-]+\.[a-z]{2,}):([\w-]{6,40})$/i) || [];
+  if (!host) return null;
+  const v = await (await fetch(`https://${host}/api/v1/videos/${uuid}`, MEZZORA)).json();
+  if (!v?.embedPath) return null;
+  return { ...base, id, fonte: "pt", embed: `https://${host}${v.embedPath}`, titolo: v.name, data: v.publishedAt, descrizione: (v.description || "").slice(0, 1200),
+    nomeCanale: v.channel?.displayName || host, durata: v.duration, viste: v.views, thumb: `https://${host}${v.thumbnailPath}` };
+}
+
 // Internet Archive: il file video vero da mettere nel lettore
 async function fileArchive(ident) {
   const d = await (await fetch(`https://archive.org/metadata/${encodeURIComponent(ident)}`, GIORNO)).json();
@@ -832,6 +865,9 @@ export default {
     }
     const mv = pathname.match(/^\/api\/video\/([\w-]{11})$/);
     if (mv) { const v = await infoVideo(env, mv[1]); return v ? json(v, 3600) : json({ errore: "Video non trovato." }, 0, 404); }
+    // un video d'Archivio, Vimeo o PeerTube aperto da link diretto (non passato da una lista di Lavagna)
+    const mf = pathname.match(/^\/api\/video\/((?:ia|vm|pt)(?::|%3A).{1,200})$/i);
+    if (mf) { const v = await videoFuori(env, decodeURIComponent(mf[1])).catch(() => null); return v ? json(v, 3600) : json({ errore: "Video non trovato." }, 0, 404); }
     if (pathname === "/api/home") return json(await home(env, await elenco(env), new URL(req.url).searchParams.get("lingua")), 300);
 
     if (pathname === "/api/categorie") return json(await elenco(env));
